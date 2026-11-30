@@ -111,8 +111,9 @@
     startedAt = Date.now();
     keepAwake();
     LT.microphone.start({
-      onLevel(level, silent) {
+      onLevel(level, silent, voice) {
         bar.style.width = (level * 100) + '%';
+        bar.classList.toggle('voice', voice);
         if (silent && running && !lastError) setError(SILENT);
         if (level > 0.005 && lastError.startsWith('microphone hears nothing')) setError('');
       },

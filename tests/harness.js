@@ -11,7 +11,7 @@ const tick = () => new Promise(r => setImmediate(r));
 
 const SILENCE = 0.0005, SPEECH = 0.05;
 
-function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn } = {}) {
+function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn, smartMs = 0 } = {}) {
   const sim = {
     now: 1_000_000,
     timers: [], nextId: 1,
@@ -72,8 +72,8 @@ function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = tr
       return {
         fftSize: 1024,
         getFloatTimeDomainData(b) {
-          // speech: loud, with a tiny gap between words every 250 ms
-          const amp = sim.speaking && sim.now % 250 > 40 ? SPEECH : SILENCE;
+          // speech: loud, with a tiny gap between words every 250 ms (sim.voice overrides the shape)
+          const amp = !sim.speaking ? SILENCE : sim.voice ? sim.voice(sim.now) : sim.now % 250 > 40 ? SPEECH : SILENCE;
           b.fill(amp);
         }
       };
@@ -116,6 +116,7 @@ function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = tr
             prompt: async p => {
               const t = p.match(/New sentence \(German\): (.*)\n/)[1];
               sim.calls.smart.push(t);
+              if (smartMs) await new Promise(r => w.setTimeout(r, smartMs));
               return 'S(' + t + ')';
             }
           })

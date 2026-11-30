@@ -9,7 +9,8 @@
     // just means pauses are detected from missing words alone)
     get lastVoiceAt() { return lastVoiceAt; },
 
-    // onLevel(level 0..1, silent): silent = the mic has heard total silence for 15 s
+    // onLevel(level 0..1, silent, voice): silent = the mic has heard total silence for 15 s,
+    // voice = this level counts as speech (not background noise)
     async start({ onLevel, onError }) {
       lastVoiceAt = Date.now();
       try {
@@ -25,9 +26,10 @@
           let sum = 0; for (const v of buf32) sum += v * v;
           const level = Math.min(1, Math.sqrt(sum / buf32.length) * 8);
           const now = Date.now();
-          if (isVoice(level, now)) lastVoiceAt = now;
+          const voice = isVoice(level, now);
+          if (voice) lastVoiceAt = now;
           if (level > 0.005) quietSince = now;
-          onLevel(level, now - quietSince > 15000);
+          onLevel(level, now - quietSince > 15000, voice);
           raf = requestAnimationFrame(tick);
         };
         tick();

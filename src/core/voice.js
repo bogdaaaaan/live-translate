@@ -1,19 +1,23 @@
 // Voice detection from microphone levels.
-// Background noise = the quietest moments of the last ~3 seconds (minimum of 12 buckets × 250 ms).
-// Even during fast speech there are tiny gaps between words, so the teacher's voice is never
-// mistaken for background noise.
+// Background noise floor = the quietest 250 ms bucket seen so far. It falls at once to any
+// quieter bucket but rises only slowly (×2 per FLOOR_DOUBLING_MS), so a teacher talking
+// without a real gap can't push the floor up to voice level, while a room that really got
+// louder (fan, chatter) is followed within ~20–40 s.
 (() => {
   const LT = globalThis.LT ??= {};
+  const FLOOR_DOUBLING_MS = 20000;
 
   LT.createVoiceDetector = now => {
-    const mins = [];
-    let bucketStart = now, bucketMin = 1;
+    let floor = null, bucketStart = now, bucketMin = 1;
     // → true if this level counts as voice
     return (level, now) => {
       bucketMin = Math.min(bucketMin, level);
-      if (now - bucketStart > 250) { mins.push(bucketMin); if (mins.length > 12) mins.shift(); bucketMin = 1; bucketStart = now; }
-      const floor = mins.length ? Math.min(...mins) : level;
-      return level > floor * 2.5 + 0.02;
+      if (now - bucketStart > 250) {
+        const rose = floor * 2 ** ((now - bucketStart) / FLOOR_DOUBLING_MS);
+        floor = floor === null || bucketMin < floor ? bucketMin : Math.min(bucketMin, rose);
+        bucketMin = 1; bucketStart = now;
+      }
+      return level > (floor ?? level) * 2.5 + 0.02;
     };
   };
 })();

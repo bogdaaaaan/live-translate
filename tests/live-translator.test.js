@@ -117,3 +117,27 @@ test('subs mode never calls a translator', async () => {
   await sim.silence(2000);
   assert.deepEqual(sim.calls, { smart: [], fast: [], google: [] });
 });
+
+test('continuous speech without quiet gaps still counts as voice: a Chrome stall does not split', async () => {
+  const sim = load({ mode: 'subs', pause: '1000' });
+  await sim.start();
+  await sim.silence(1000);                           // room noise sets the floor
+  sim.voice = t => (t % 300 < 150 ? 0.05 : 0.02);    // teacher talks on, never back down to room level
+  await sim.speak(words(60));                        // 15 s
+  sim.speaking = true;
+  await sim.advance(1500);                           // Chrome stalls while the teacher keeps talking
+  await sim.speak(words(10, 61));
+  await sim.silence(2000);
+  assert.deepEqual(sim.paragraphs().map(toWords), [words(70)]);
+});
+
+test('translate: the preview stays visible until the final translation replaces it', async () => {
+  const sim = load({ mode: 'translate', engine: 'smart', smartMs: 3000 });
+  await sim.start();
+  await sim.speak(words(12));
+  await sim.silence(1500);                           // sentence ended, Smart still working
+  const [b] = sim.blocks();
+  assert.match(b.en, /^F\(/);                        // Fast preview, not an empty "…"
+  await sim.advance(3000);
+  assert.equal(sim.blocks()[0].en, 'S(' + b.de + ')');
+});

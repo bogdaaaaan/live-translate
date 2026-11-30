@@ -17,7 +17,8 @@ label { font-size:14px; color:var(--mut); display:flex; align-items:center; gap:
 .dot.on { background:#3ecf6e; animation:pulse 1.5s infinite; }
 @keyframes pulse { 50% { opacity:.35; } }
 #meter { width:70px; height:10px; background:#252a31; border:1px solid #353b44; border-radius:5px; overflow:hidden; }
-#meter > div { height:100%; width:0; background:#3ecf6e; transition:width .08s; }
+#meter > div { height:100%; width:0; background:#6b737e; transition:width .08s; }  /* grey = background noise */
+#meter > div.voice { background:#3ecf6e; }                                          /* green = voice */
 body.subs .tr-only { display:none; }
 #ctx { display:none; padding:12px 14px; background:#16191d; border-bottom:1px solid #2a2e35; gap:10px; flex-direction:column; }
 #ctx.open { display:flex; }

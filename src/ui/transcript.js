@@ -58,7 +58,7 @@
         interimEl.classList.toggle('empty', !txt && !live);
         interimEl.querySelector('.txt').textContent = txt ? cap(txt) : '';
         interimEl.querySelector('.live').textContent = liveShown;
-        if (!txt && !live) interimEl.querySelector('.en').textContent = '';
+        if (!txt && !live) { interimEl.querySelector('.en').textContent = ''; previewSeq++; }  // drop a late preview of the ended sentence
         else { removeHint(); schedulePreview(); }
       }
       scrollDown();
@@ -79,7 +79,9 @@
       removeHint();
       const el = document.createElement('div');
       el.className = 'line pending';
-      el.innerHTML = '<div class="en">…</div><div class="de"></div>';
+      el.innerHTML = '<div class="en"></div><div class="de"></div>';
+      // keep showing the live preview (greyed, pending) until the final translation arrives
+      el.querySelector('.en').textContent = interimEl.querySelector('.en').textContent || '…';
       el.querySelector('.de').textContent = de;
       out.insertBefore(el, interimEl);
       scrollDown();
