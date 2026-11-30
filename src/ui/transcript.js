@@ -39,8 +39,9 @@
       if (curP) { curP.remove(); curP = null; }
     },
 
-    // The unfinished sentence: txt = words already passed on, live = words Chrome may still correct
-    render(txt, live) {
+    // The unfinished sentence: txt = words already passed on, live = words Chrome may still correct.
+    // en: English supplied by the speech engine (Soniox); without it a preview is fetched.
+    render(txt, live, en) {
       cur = { txt, live };
       const liveShown = live ? (txt ? ' ' + live : cap(live)) : '';
       if (mode === 'subs') {
@@ -59,6 +60,7 @@
         interimEl.querySelector('.txt').textContent = txt ? cap(txt) : '';
         interimEl.querySelector('.live').textContent = liveShown;
         if (!txt && !live) { interimEl.querySelector('.en').textContent = ''; previewSeq++; }  // drop a late preview of the ended sentence
+        else if (en !== undefined) { removeHint(); interimEl.querySelector('.en').textContent = en; }
         else { removeHint(); schedulePreview(); }
       }
       scrollDown();
@@ -74,7 +76,8 @@
       scrollDown();
     },
 
-    // A finished sentence in translate mode → returns setEnglish(text)
+    // A finished sentence in translate mode → returns setEnglish(text, done = true);
+    // done = false updates the text but keeps the block marked pending
     addBlock(de) {
       removeHint();
       const el = document.createElement('div');
@@ -85,9 +88,9 @@
       el.querySelector('.de').textContent = de;
       out.insertBefore(el, interimEl);
       scrollDown();
-      return en => {
+      return (en, done = true) => {
         el.querySelector('.en').textContent = en;
-        el.classList.remove('pending');
+        el.classList.toggle('pending', !done);
         scrollDown();
       };
     },

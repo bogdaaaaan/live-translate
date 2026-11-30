@@ -11,7 +11,7 @@ const tick = () => new Promise(r => setImmediate(r));
 
 const SILENCE = 0.0005, SPEECH = 0.05;
 
-function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn, smartMs = 0 } = {}) {
+function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn, smartMs = 0, soniox = null, vocab = '' } = {}) {
   const sim = {
     now: 1_000_000,
     timers: [], nextId: 1,
@@ -80,6 +80,36 @@ function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = tr
     }
   }
 
+  // ---------- fake Soniox WebSocket + MediaRecorder ----------
+  sim.sockets = []; sim.recorders = [];
+  class FakeWebSocket {
+    constructor(url, protocols) {
+      Object.assign(this, { url, protocols, sent: [], readyState: 0 });
+      sim.sockets.push(this);
+      addTimer(() => { this.readyState = 1; this.onopen && this.onopen(); }, 0);
+    }
+    send(d) { this.sent.push(d); }
+    close() {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      addTimer(() => this.onclose && this.onclose({}), 0);
+    }
+  }
+  class FakeMediaRecorder {
+    constructor(stream, opts) { Object.assign(this, { opts, state: 'inactive' }); sim.recorders.push(this); }
+    start(ms) { this.state = 'recording'; this.timeslice = ms; }
+    stop() {                                   // like Chrome: one last chunk, then onstop
+      this.state = 'inactive';
+      this.ondataavailable && this.ondataavailable({ data: { size: 5, last: true } });
+      this.onstop && this.onstop();
+    }
+  }
+  sim.ws = () => sim.sockets[sim.sockets.length - 1];
+  sim.config = (i = sim.sockets.length - 1) => JSON.parse(sim.sockets[i].sent[0]);
+  // Server → page: one Soniox response
+  sim.sx = async msg => { sim.ws().onmessage({ data: JSON.stringify(msg) }); await sim.advance(10); };
+  sim.status = () => sim.doc.querySelector('#stxt').textContent;
+
   const dom = new JSDOM(HTML, {
     url: 'http://localhost/live-translator.html',
     runScripts: 'dangerously',
@@ -87,6 +117,10 @@ function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = tr
       w.localStorage.setItem('ldt-mode', mode);
       w.localStorage.setItem('ldt-engine', engine);
       w.localStorage.setItem('ldt-pause', pause);
+      w.localStorage.setItem('ldt-vocab', vocab);
+      if (soniox !== null) { w.localStorage.setItem('ldt-speech', 'soniox'); w.localStorage.setItem('ldt-sonioxKey', soniox); }
+      w.WebSocket = FakeWebSocket;
+      w.MediaRecorder = FakeMediaRecorder;
       w.Date.now = () => sim.now;
       w.setTimeout = (fn, ms) => addTimer(fn, ms, false);
       w.setInterval = (fn, ms) => addTimer(fn, ms, true);

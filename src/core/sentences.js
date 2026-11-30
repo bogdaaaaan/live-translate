@@ -2,7 +2,7 @@
 // Words shown together in one paragraph are never split afterwards.
 (() => {
   const LT = globalThis.LT ??= {};
-  const { cap } = LT.text;
+  const { finish } = LT.text;
 
   // A pause = no new words for the pause time P AND the microphone is quiet.
   // Very noisy room (mic never quiet): a long stop in new words also counts.
@@ -19,11 +19,8 @@
     function flush(n) {
       const ws = buf.slice(0, n);
       buf = buf.slice(n);
-      let t = ws.join(' ').trim();
-      if (!t) return;
-      t = cap(t);
-      if (!/[.!?…]$/.test(t)) t = t.replace(/[,;:]$/, '') + '.';
-      onSentence(t);
+      const t = finish(ws.join(' '));
+      if (t) onSentence(t);
     }
 
     return {

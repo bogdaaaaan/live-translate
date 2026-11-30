@@ -14,6 +14,10 @@
     <option value="subs">Mode: German subtitles</option>
   </select>
   <button id="ctxBtn">Lesson context</button>
+  <select id="speech" title="Speech recognition engine">
+    <option value="chrome">Speech: Chrome (free)</option>
+    <option value="soniox">Speech: Soniox (paid, own key)</option>
+  </select>
   <select id="engine" class="tr-only" title="Translation engine">
     <option value="smart">Translator: Smart (uses context)</option>
     <option value="chrome">Translator: Fast (Chrome)</option>
@@ -45,6 +49,10 @@
     <label></label>
     <label><input type="checkbox" id="localSR"> Experimental: also teach these words to the speech recognition (on-device; switches back automatically if it hears nothing)</label>
   </div>
+  <div class="row">
+    <label for="sonioxKey">Soniox key</label>
+    <input type="password" id="sonioxKey" autocomplete="off" spellcheck="false" placeholder="Only for Speech: Soniox. Stored in this browser only, never in the project files.">
+  </div>
   <small>Saved automatically. Topic and words are used by the Smart translator; the experimental option also uses them for recognition. Changes apply the next time you press Start.</small>
 </section>
 
@@ -65,6 +73,7 @@
 <script src="src/services/translators.js"></script>
 <script src="src/services/microphone.js"></script>
 <script src="src/services/recognition.js"></script>
+<script src="src/services/soniox.js"></script>
 <script src="src/ui/transcript.js"></script>
 <script src="src/app.js"></script>
 </body>

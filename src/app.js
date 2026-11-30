@@ -1,5 +1,6 @@
 // App: settings, controls, start/stop, status line. Wires the modules together:
-//   recognition → pipeline → sentences → transcript (+ translators in translate mode)
+//   Chrome:  recognition → pipeline → sentences → transcript (+ translators in translate mode)
+//   Soniox:  soniox (speech + translation + sentence ends) → transcript
 (() => {
   const LT = globalThis.LT;
   const $ = s => document.querySelector(s);
@@ -7,6 +8,7 @@
 
   let mode = 'translate';
   let running = false, startedAt = 0, wakeLock = null;
+  let engine = 'chrome';                 // speech engine of the current run: 'chrome' | 'soniox'
   let lastError = '';
   let lastWordAt = 0;                    // when a new word last appeared
   let liveText = '';                     // words Chrome is still recognising
@@ -20,11 +22,11 @@
     get: k => { try { return localStorage.getItem('ldt-' + k); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem('ldt-' + k, v); } catch (e) {} }
   };
-  ['topic', 'vocab'].forEach(id => {
+  ['topic', 'vocab', 'sonioxKey'].forEach(id => {      // the Soniox key stays in this browser's localStorage only
     const v = store.get(id); if (v) $('#' + id).value = v;
     $('#' + id).addEventListener('input', e => store.set(id, e.target.value));
   });
-  ['engine', 'pause', 'mode'].forEach(id => {
+  ['speech', 'engine', 'pause', 'mode'].forEach(id => {
     const v = store.get(id); if (v && [...$('#' + id).options].some(o => o.value === v)) $('#' + id).value = v;
     $('#' + id).addEventListener('change', e => store.set(id, e.target.value));
   });
@@ -34,6 +36,8 @@
     LT.transcript.setMode(mode);
   }
   applyMode();
+  const applySpeech = () => document.body.classList.toggle('soniox', $('#speech').value === 'soniox');
+  applySpeech();
 
   if (!LT.recognition.supported) {
     $('#hint').innerHTML = '<p><b>Speech recognition is not available in this browser.</b> Open this file in Google Chrome.</p>';
@@ -68,9 +72,60 @@
       .then(statusLine);
   }
 
-  // ---------- pause detection ----------
+  // ---------- Soniox segments → transcript ----------
+  // A segment = what was said up to a real pause. The current one is rendered live; an ended
+  // one becomes a paragraph (subtitles) or a block that keeps receiving late English until done.
+  function onSegment(seg) {
+    if (!seg.ended) {
+      const stable = seg.de.replace(/\S*$/, '');          // a word may still be half-final: keep it live
+      const en = (seg.en + seg.enLive).trim();
+      LT.transcript.render(stable.trim(), (seg.de.slice(stable.length) + seg.deLive).trim(), mode === 'translate' ? en : undefined);
+      return;
+    }
+    if (!seg.shown) {
+      seg.shown = true;
+      const de = LT.text.finish(seg.de);
+      if (mode === 'subs') LT.transcript.addParagraph(de);
+      else seg.setEn = LT.transcript.addBlock(de);
+    }
+    if (seg.setEn) {
+      const en = (seg.en + seg.enLive).trim();
+      seg.setEn(en || (seg.done ? '[no translation]' : '…'), seg.done);
+    }
+  }
+
+  function startSoniox(key) {
+    engine = 'soniox';
+    LT.soniox.start({
+      key, words, pauseMs,
+      topic: () => $('#topic').value.trim(),
+      translate: () => mode === 'translate',
+      onSegment,
+      onChange: statusLine,
+      onHeard: () => { if (lastError && !/^(microphone|Soniox)/.test(lastError)) setError(''); },
+      onError: setError,
+      onFatal: msg => { if (!running) return; setError(msg + ': switched to Chrome'); startChrome(); },
+    });
+  }
+
+  function startChrome() {
+    engine = 'chrome';
+    lastWordAt = Date.now();
+    const local = LT.recognition.start({
+      pipeline, words, local: $('#localSR').checked,
+      onChange: statusLine,
+      onHeard: () => { if (lastError && !/^(microphone|Soniox)/.test(lastError)) setError(''); },
+      onError: setError,
+      onBlocked: () => { stop(); setStatus('Microphone blocked: allow it via the icon in the address bar'); },
+      onStatus: setStatus,
+    });
+    if (mode === 'translate' && !LT.translators.ready) initTranslators();
+    local.then(statusLine);
+  }
+
+  // ---------- pause detection (Chrome engine only: Soniox finds sentence ends itself) ----------
   setInterval(() => {
-    if (!running) return;
+    if (!running || engine !== 'chrome') return;
     if (!LT.isPause(Date.now(), lastWordAt, LT.microphone.lastVoiceAt, pauseMs())) return;
     if (pipeline.hasPending()) pipeline.commitPending();
     if (sentences.size() || liveText) endSentence();
@@ -85,8 +140,9 @@
 
   function statusLine() {
     if (!running) return;
-    const what = mode === 'subs' ? 'Subtitles' : LT.translators.name();
-    const local = LT.recognition.local ? ' · on-device' + (LT.recognition.phrases ? ' + words' : '') : '';
+    const what = engine === 'soniox' ? (mode === 'subs' ? 'Subtitles · Soniox' : 'Soniox')
+      : mode === 'subs' ? 'Subtitles' : LT.translators.name();
+    const local = engine === 'chrome' && LT.recognition.local ? ' · on-device' + (LT.recognition.phrases ? ' + words' : '') : '';
     setStatus(lastError ? '⚠ ' + lastError : 'Listening · ' + what + local);
   }
   const setError = msg => { lastError = msg; statusLine(); };
@@ -119,16 +175,11 @@
       },
       onError: e => setError('microphone blocked (' + e.name + '): allow it in the address bar and in macOS settings'),
     });
-    const local = LT.recognition.start({                // listen immediately
-      pipeline, words, local: $('#localSR').checked,
-      onChange: statusLine,
-      onHeard: () => { if (lastError && !lastError.startsWith('microphone')) setError(''); },
-      onError: setError,
-      onBlocked: () => { stop(); setStatus('Microphone blocked: allow it via the icon in the address bar'); },
-      onStatus: setStatus,
-    });
-    if (mode === 'translate' && !LT.translators.ready) initTranslators();
-    local.then(statusLine);
+    // listen immediately; without a key Soniox can't run, so Chrome takes over
+    const key = $('#sonioxKey').value.trim();
+    if ($('#speech').value !== 'soniox') startChrome();
+    else if (key) startSoniox(key);
+    else { setError('Soniox key missing (Lesson context): using Chrome'); startChrome(); }
   }
 
   function stop() {
@@ -137,6 +188,7 @@
     $('#dot').classList.remove('on');
     setStatus('Stopped'); $('#timer').textContent = '';
     LT.recognition.stop();
+    LT.soniox.stop();
     LT.microphone.stop();
     bar.style.width = '0';
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -149,9 +201,11 @@
     endSentence();
     applyMode();
     render();
-    if (running && mode === 'translate' && !LT.translators.ready) initTranslators();
+    if (running && engine === 'soniox') LT.soniox.restart();          // translation on/off needs a new session
+    else if (running && mode === 'translate' && !LT.translators.ready) initTranslators();
     statusLine();
   });
+  $('#speech').addEventListener('change', applySpeech);                // takes effect at the next Start
   $('#ctxBtn').onclick = () => $('#ctx').classList.toggle('open');
   $('#engine').addEventListener('change', () => { if (running && mode === 'translate') initTranslators(); });
   $('#showDe').onchange = e => document.body.classList.toggle('hide-de', !e.target.checked);
