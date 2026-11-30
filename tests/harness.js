@@ -11,7 +11,7 @@ const tick = () => new Promise(r => setImmediate(r));
 
 const SILENCE = 0.0005, SPEECH = 0.05;
 
-function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn, smartMs = 0, soniox = null, vocab = '' } = {}) {
+function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = true, model = true, fetchFn, smartMs = 0, soniox = null, vocab = '', pip = false } = {}) {
   const sim = {
     now: 1_000_000,
     timers: [], nextId: 1,
@@ -119,6 +119,19 @@ function load({ mode = 'subs', engine = 'smart', pause = '1000', translator = tr
       w.localStorage.setItem('ldt-pause', pause);
       w.localStorage.setItem('ldt-vocab', vocab);
       if (soniox !== null) { w.localStorage.setItem('ldt-speech', 'soniox'); w.localStorage.setItem('ldt-sonioxKey', soniox); }
+      // fake Document Picture-in-Picture: a second document; close() fires pagehide like Chrome
+      if (pip) w.documentPictureInPicture = {
+        requestWindow: async () => {
+          const ls = [];
+          sim.pip = {
+            document: w.document.implementation.createHTMLDocument(''),
+            addEventListener: (t, f) => t === 'pagehide' && ls.push(f),
+            focus() {},
+            close() { ls.forEach(f => f()); },
+          };
+          return sim.pip;
+        }
+      };
       w.WebSocket = FakeWebSocket;
       w.MediaRecorder = FakeMediaRecorder;
       w.Date.now = () => sim.now;

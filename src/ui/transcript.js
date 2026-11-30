@@ -14,7 +14,7 @@
 
   out.addEventListener('scroll', () => { stick = out.scrollHeight - out.scrollTop - out.clientHeight < 200; });
   const scrollDown = () => { if (stick) out.scrollTop = out.scrollHeight; };
-  const removeHint = () => { const h = $('#hint'); if (h) h.remove(); };
+  const removeHint = () => { const h = out.querySelector('#hint'); if (h) h.remove(); };   // out may be in the floating window
 
   // Quick English preview of the unfinished sentence (translation mode)
   let previewTimer = null, previewSeq = 0;

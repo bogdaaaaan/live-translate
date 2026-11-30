@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Lesson</title>
 <link rel="stylesheet" href="src/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#16191d">
 </head>
 <body>
 <header>
@@ -33,6 +36,7 @@
   <button id="smaller" title="Smaller text">A−</button>
   <button id="bigger" title="Bigger text">A+</button>
   <button id="clear">Clear</button>
+  <button id="floatBtn" title="Show the subtitles in a window that stays on top of other apps">Float</button>
   <div id="status"><div id="meter" title="Microphone level"><div></div></div><span class="dot" id="dot"></span><span id="stxt">Stopped</span><span id="timer"></span></div>
 </header>
 
@@ -56,6 +60,8 @@
   <small>Saved automatically. Topic and words are used by the Smart translator; the experimental option also uses them for recognition. Changes apply the next time you press Start.</small>
 </section>
 
+<p id="floatNote">Subtitles are in the floating window. Close it to bring them back here.</p>
+
 <main id="out">
   <div id="hint">
     <p><b>Translate DE → EN:</b> one sentence per block, English with the German underneath. <b>German subtitles:</b> German only, one sentence per paragraph.</p>
@@ -75,6 +81,7 @@
 <script src="src/services/recognition.js"></script>
 <script src="src/services/soniox.js"></script>
 <script src="src/ui/transcript.js"></script>
+<script src="src/ui/float.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -215,6 +215,10 @@
   };
   $('#smaller').onclick = () => fs(-3);
   $('#bigger').onclick = () => fs(3);
+  if (LT.float.supported) $('#floatBtn').onclick = () => LT.float.open().catch(e => setStatus('Floating window failed: ' + e.message));
+  else $('#floatBtn').hidden = true;
+  // Installed app: keep an offline copy so it opens even when the dev server isn't running
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('#clear').onclick = () => {
     LT.transcript.clear();
     sentences.clear(); liveText = '';
